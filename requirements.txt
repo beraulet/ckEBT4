@@ -1,0 +1,6 @@
+streamlit>=1.20.0
+numpy>=1.22.0
+scipy>=1.8.0
+matplotlib>=3.5.0
+tifffile>=2022.5.4
+pymedphys>=0.39.3
