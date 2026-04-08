@@ -13,10 +13,12 @@ def read_tiff(filepath):
     img = tifffile.imread(filepath)
     return img
 
-def get_channel_roi_mean(image, channel_idx=0, center=None, radius_px=50):
+def get_channel_roi_mean(image, channel_idx=0, center=None, dpi=72, roi_mm=2.0):
     """
     Extrait la valeur moyenne du canal spécifié dans un ROI circulaire pour définir la baseline.
     channel_idx: 0=Rouge, 1=Vert, 2=Bleu
+    dpi: Résolution du scan (en DPI)
+    roi_mm: Rayon du ROI en mm
     """
     if image.ndim < 3:
         raise ValueError("L'image doit avoir 3 canaux (RGB).")
@@ -24,6 +26,9 @@ def get_channel_roi_mean(image, channel_idx=0, center=None, radius_px=50):
     h, w = image.shape[:2]
     if center is None:
         center = (w // 2, h // 2)
+    
+    px_per_mm = dpi / 25.4
+    radius_px = roi_mm * px_per_mm
     
     Y, X = np.ogrid[:h, :w]
     dist_from_center = np.sqrt((X - center[0])**2 + (Y - center[1])**2)

@@ -27,7 +27,8 @@ with tab1:
         st.subheader("Bruit de fond (Film non irradié)")
         bg_files = st.file_uploader("Importer le ou les films non irradiés", type=['tif', 'tiff'], accept_multiple_files=True, key="bg")
         
-        radius_px = st.number_input("Rayon du ROI (pixels) pour moyenne centrale", value=50, step=5)
+        dpi = st.number_input("Résolution du scan (DPI)", value=72, step=1)
+        roi_mm = st.number_input("Rayon du ROI (mm) pour moyenne centrale", value=2.0, step=0.1)
         channel_name = st.selectbox("Canal analysé", ["Rouge (0)", "Vert (1)", "Bleu (2)"])
         channel_idx = int(channel_name[-2])
     
@@ -49,7 +50,7 @@ with tab1:
                     with open("temp_bg.tif", "wb") as f:
                         f.write(bgf.getbuffer())
                     img = read_tiff("temp_bg.tif")
-                    bg_means.append(get_channel_roi_mean(img, channel_idx=channel_idx, radius_px=radius_px))
+                    bg_means.append(get_channel_roi_mean(img, channel_idx=channel_idx, dpi=dpi, roi_mm=roi_mm))
                 bg_mean_final = np.mean(bg_means)
                 
                 # Mise en cache session
@@ -66,7 +67,7 @@ with tab1:
                         with open("temp_exp.tif", "wb") as f:
                             f.write(fexp.getbuffer())
                         img = read_tiff("temp_exp.tif")
-                        i_exp = get_channel_roi_mean(img, channel_idx=channel_idx, radius_px=radius_px)
+                        i_exp = get_channel_roi_mean(img, channel_idx=channel_idx, dpi=dpi, roi_mm=roi_mm)
                         net_ods.append(calculate_net_od(i_exp, bg_mean_final))
                     
                     # 3. Fit d'ajustement
