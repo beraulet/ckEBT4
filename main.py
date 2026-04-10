@@ -53,9 +53,12 @@ with tab1:
         with col2:
             exp = st.file_uploader(f"Film irradié", type=['tif', 'tiff'], key=f"exp_{i}")
         with col3:
-            dose = st.number_input(f"Dose (Gy/UM)", min_value=0.0, value=0.0, step=0.1, key=f"dose_{i}")
+            dose = st.number_input(f"Dose (Gy/UM)", min_value=0.0, value=0.0, format="%.3f", step=0.001, key=f"dose_{i}")
         points_data.append({'bg': bg, 'exp': exp, 'dose': dose})
         st.markdown("---")
+
+    st.markdown("---")
+    plot_orientation = st.radio("Orientation de la courbe affichée :", ["Dose (Y) vs netOD (X)", "netOD (Y) vs Dose (X)"], horizontal=True)
 
     col_btn1, col_btn2 = st.columns([1, 3])
     with col_btn1:
@@ -121,10 +124,17 @@ with tab1:
                     x_fit = np.linspace(min(0, min(net_ods_sorted)*0.9), max(net_ods_sorted)*1.1, 100)
                     y_fit = model_func(x_fit, *popt)
                     
-                    ax.plot(net_ods, doses, 'ro', label="Mesures Film")
-                    ax.plot(x_fit, y_fit, 'b-', label="Courbe de Calibration")
-                    ax.set_xlabel("Densité Optique Nette (netOD)")
-                    ax.set_ylabel("Dose (Gy ou UM)")
+                    if plot_orientation == "Dose (Y) vs netOD (X)":
+                        ax.plot(net_ods, doses, 'ro', label="Mesures Film")
+                        ax.plot(x_fit, y_fit, 'b-', label="Courbe de Calibration")
+                        ax.set_xlabel("Densité Optique Nette (netOD)")
+                        ax.set_ylabel("Dose (Gy ou UM)")
+                    else:
+                        ax.plot(doses, net_ods, 'ro', label="Mesures Film")
+                        ax.plot(y_fit, x_fit, 'b-', label="Courbe de Calibration")
+                        ax.set_xlabel("Dose (Gy ou UM)")
+                        ax.set_ylabel("Densité Optique Nette (netOD)")
+                        
                     ax.legend()
                     ax.grid()
                     st.pyplot(fig)
