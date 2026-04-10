@@ -22,53 +22,91 @@ tab1, tab2, tab3 = st.tabs(["1. Calibration", "2. Carte de Dose", "3. Analyse Ga
 with tab1:
     st.header("Calibration des Films")
     
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("Bruit de fond (Film non irradié)")
-        bg_files = st.file_uploader("Importer le ou les films non irradiés", type=['tif', 'tiff'], accept_multiple_files=True, key="bg")
-        
+    col_param1, col_param2, col_param3 = st.columns(3)
+    with col_param1:
         dpi = st.number_input("Résolution du scan (DPI)", value=72, step=1)
+    with col_param2:
         roi_mm = st.number_input("Rayon du ROI (mm) pour moyenne centrale", value=2.0, step=0.1)
+    with col_param3:
         channel_name = st.selectbox("Canal analysé", ["Rouge (0)", "Vert (1)", "Bleu (2)"])
         channel_idx = int(channel_name[-2])
-    
-    with col2:
-        st.subheader("Films Irradiés (Doses connues)")
-        exp_files = st.file_uploader("Importer les images étalons", type=['tif', 'tiff'], accept_multiple_files=True, key="exp")
-        doses_str = st.text_input("Doses correspondantes, séparées par des virgules (ex: 0.5, 1.0, 2.0)", "")
 
-    if st.button("Lancer la Calibration"):
-        if not bg_files:
-            st.error("Veuillez importer au moins un film non irradié (bruit de fond).")
-        elif not exp_files or not doses_str:
-            st.error("Veuillez importer les films irradiés et fournir les valeurs de doses connues.")
-        else:
-            try:
-                # 1. Traitement Background (référence d'intensité sans radiation)
-                bg_means = []
-                for bgf in bg_files:
-                    with open("temp_bg.tif", "wb") as f:
-                        f.write(bgf.getbuffer())
-                    img = read_tiff("temp_bg.tif")
-                    bg_means.append(get_channel_roi_mean(img, channel_idx=channel_idx, dpi=dpi, roi_mm=roi_mm))
-                bg_mean_final = np.mean(bg_means)
-                
-                # Mise en cache session
-                st.session_state['bg_mean_val'] = bg_mean_final
-                st.session_state['channel_idx'] = channel_idx
-                
-                # 2. Traitement Expérimental
-                doses = [float(d.strip()) for d in doses_str.split(",")]
-                if len(doses) != len(exp_files):
-                    st.error(f"Incohérence: {len(exp_files)} fichiers importés contre {len(doses)} valeurs de dose fournies.")
-                else:
+    st.markdown("---")
+    st.subheader("Points de Calibrations")
+    
+    global_bdf = st.checkbox("Utiliser une valeur unique de Bruit de Fond (saisie manuelle)")
+    if global_bdf:
+        global_bdf_value = st.number_input("Valeur de Bruit de Fond", value=0.0, format="%.2f", step=1.0)
+    else:
+        global_bdf_value = None
+
+    if 'num_points' not in st.session_state:
+        st.session_state['num_points'] = 1
+
+    points_data = []
+
+    for i in range(st.session_state['num_points']):
+        st.markdown(f"**Point de mesure {i+1}**")
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            bg = st.file_uploader(f"Bruit de fond (non irradié)", type=['tif', 'tiff'], key=f"bg_{i}", disabled=global_bdf)
+        with col2:
+            exp = st.file_uploader(f"Film irradié", type=['tif', 'tiff'], key=f"exp_{i}")
+        with col3:
+            dose = st.number_input(f"Dose (Gy/UM)", min_value=0.0, value=0.0, step=0.1, key=f"dose_{i}")
+        points_data.append({'bg': bg, 'exp': exp, 'dose': dose})
+        st.markdown("---")
+
+    col_btn1, col_btn2 = st.columns([1, 3])
+    with col_btn1:
+        if st.button("➕ Ajouter une ligne"):
+            st.session_state['num_points'] += 1
+            if hasattr(st, "rerun"):
+                st.rerun()
+            else:
+                st.experimental_rerun()
+
+    with col_btn2:
+        if st.button("Lancer la Calibration"):
+            if global_bdf:
+                valid_points = [p for p in points_data if p['exp'] is not None]
+                err_msg = "Veuillez importer au moins un film irradié."
+            else:
+                valid_points = [p for p in points_data if p['bg'] is not None and p['exp'] is not None]
+                err_msg = "Veuillez importer au moins un point de mesure complet (Bruit de fond + Film irradié)."
+
+            if len(valid_points) == 0:
+                st.error(err_msg)
+            else:
+                try:
+                    bg_means = []
                     net_ods = []
-                    for i, fexp in enumerate(exp_files):
+                    doses = []
+                    
+                    for idx, pt in enumerate(valid_points):
+                        # 1. Traitement Background
+                        if global_bdf:
+                            bg_mean = global_bdf_value
+                            bg_means.append(bg_mean)
+                        else:
+                            with open("temp_bg.tif", "wb") as f:
+                                f.write(pt['bg'].getbuffer())
+                            img_bg = read_tiff("temp_bg.tif")
+                            bg_mean = get_channel_roi_mean(img_bg, channel_idx=channel_idx, dpi=dpi, roi_mm=roi_mm)
+                            bg_means.append(bg_mean)
+                        
+                        # 2. Traitement Expérimental
                         with open("temp_exp.tif", "wb") as f:
-                            f.write(fexp.getbuffer())
-                        img = read_tiff("temp_exp.tif")
-                        i_exp = get_channel_roi_mean(img, channel_idx=channel_idx, dpi=dpi, roi_mm=roi_mm)
-                        net_ods.append(calculate_net_od(i_exp, bg_mean_final))
+                            f.write(pt['exp'].getbuffer())
+                        img_exp = read_tiff("temp_exp.tif")
+                        exp_mean = get_channel_roi_mean(img_exp, channel_idx=channel_idx, dpi=dpi, roi_mm=roi_mm)
+                        
+                        net_ods.append(calculate_net_od(exp_mean, bg_mean))
+                        doses.append(pt['dose'])
+                    
+                    bg_mean_final = np.mean(bg_means)
+                    st.session_state['bg_mean_val'] = bg_mean_final
+                    st.session_state['channel_idx'] = channel_idx
                     
                     # 3. Fit d'ajustement
                     popt = fit_calibration(net_ods, doses)
@@ -91,11 +129,11 @@ with tab1:
                     ax.grid()
                     st.pyplot(fig)
                     
-            except Exception as e:
-                st.error(f"Erreur technique lors de l'exécution: {str(e)}")
-            finally:
-                if os.path.exists("temp_bg.tif"): os.remove("temp_bg.tif")
-                if os.path.exists("temp_exp.tif"): os.remove("temp_exp.tif")
+                except Exception as e:
+                    st.error(f"Erreur technique lors de l'exécution: {str(e)}")
+                finally:
+                    if os.path.exists("temp_bg.tif"): os.remove("temp_bg.tif")
+                    if os.path.exists("temp_exp.tif"): os.remove("temp_exp.tif")
 
 # --- TAB 2 : CARTE DE DOSE ---
 with tab2:
